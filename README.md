@@ -15,7 +15,7 @@ gh extension install vxxqv/gh-artifact-doctor
 gh artifact-doctor https://github.com/vxxqv/rational-route/actions/runs/46263619891 --expect github-pages
 ```
 
-Use the run URL without an attempt suffix. Repeat `--expect` to check several artifact names in one run. For automation, add `--format json`.
+Use the run URL without an attempt suffix. Repeat `--expect` to check several artifact names in one run. Use `--format json` in scripts or `--format markdown` for [GitHub Actions job summaries](docs/playwright-shards.md#use-it-in-github-actions).
 
 ```sh
 gh artifact-doctor https://github.com/OWNER/REPO/actions/runs/RUN_ID \

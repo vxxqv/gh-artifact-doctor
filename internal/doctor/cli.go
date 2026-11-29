@@ -17,7 +17,7 @@ const helpText = `Usage:
 Options:
   --expect <name>         Check an exact artifact name (repeatable).
   --shards <prefix:count>  Check <prefix>-1 through <prefix>-<count> (repeatable, max 100).
-  --format <text|json>    Report format (default: text).
+  --format <format>      Report format: text (default), json, or markdown.
   --fixture <directory>   Read run.json and artifacts.json without contacting GitHub.
   -h, --help              Show this help.
   --version               Print the version.
@@ -104,8 +104,8 @@ func parseArgs(args []string) (options, error) {
 			}
 			input.fixture = value
 		case "--format":
-			if formatSet || (value != "text" && value != "json") {
-				return input, errors.New("specify --format once as text or json")
+			if formatSet || (value != "text" && value != "json" && value != "markdown") {
+				return input, errors.New("specify --format once as text, json, or markdown")
 			}
 			input.format = value
 			formatSet = true
@@ -165,13 +165,17 @@ func renderText(w io.Writer, result report) error {
 	return err
 }
 
-func render(w io.Writer, format string, result report) error {
-	if format == "json" {
+func render(w io.Writer, input options, result report) error {
+	switch input.format {
+	case "json":
 		encoder := json.NewEncoder(w)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(result)
+	case "markdown":
+		return renderMarkdown(w, result, input.fixture != "")
+	default:
+		return renderText(w, result)
 	}
-	return renderText(w, result)
 }
 
 // Run executes the CLI and returns its process exit status.
@@ -198,7 +202,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, gh GHRunn
 		fmt.Fprintf(stderr, "artifact-doctor: %s\n", err)
 		return 2
 	}
-	if err := render(stdout, input.format, result); err != nil {
+	if err := render(stdout, input, result); err != nil {
 		fmt.Fprintf(stderr, "artifact-doctor: write report: %s\n", err)
 		return 2
 	}

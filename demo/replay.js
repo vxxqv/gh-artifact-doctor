@@ -94,6 +94,46 @@ function diagnoseShards(artifacts, { prefix, count }) {
   });
 }
 
+function markdownText(value) {
+  return String(value)
+    .replace(/[\r\n]+/g, " ")
+    .replace(/[&<>]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character])
+    .replace(/[\\\x60*_~|[\]]/g, "\\$&");
+}
+
+function markdownSummary(snapshot, summaries) {
+  const available = summaries.filter((row) => row.status === "available").length;
+  let outcome = summaries[0].status;
+  if (snapshot.shards) {
+    const label = available === summaries.length ? "All shards present" : "Incomplete shard set";
+    outcome = label + " (" + available + " of " + summaries.length + " available)";
+  }
+  const runId = markdownText(snapshot.runId);
+  const safeRunLink = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(snapshot.runUrl);
+  const run = safeRunLink ? "[" + runId + "](" + snapshot.runUrl + ")" : runId;
+  const rows = summaries.map((row) => {
+    const ids = row.matches.map((artifact) => artifact.id).join(", ") || "—";
+    const columns = [row.name, row.status, row.active, row.expired, ids];
+    return "| " + columns.map(markdownText).join(" | ") + " |";
+  });
+  return [
+    "### Artifact Doctor",
+    "",
+    "**Source:** " + markdownText(snapshot.source) + " · " + markdownText(snapshot.title),
+    "",
+    "**Workflow run:** " + run + " · captured attempt " + markdownText(snapshot.attempt),
+    "",
+    "**Outcome:** " + markdownText(outcome),
+    "",
+    "| Expected artifact | Status | Active | Expired | Artifact IDs |",
+    "| --- | --- | ---: | ---: | --- |",
+    ...rows,
+    "",
+    "The artifact listing is scoped to the run. Identifying which attempt produced each artifact requires separate evidence.",
+    "",
+  ].join("\n");
+}
+
 function initReplay(document, navigator) {
   const id = (name) => document.getElementById(name);
   const text = (name, value) => { id(name).textContent = value; };
@@ -104,8 +144,22 @@ function initReplay(document, navigator) {
     available: "Artifact available",
   };
   const shardLabels = { duplicates: "Duplicate", missing: "Missing", expired: "Expired", available: "Present" };
+  const commandClipboard = {
+    status: "copy-status",
+    fallback: "copy-fallback",
+    done: "Command copied.",
+    manual: "Copy the selected command with your keyboard.",
+  };
+  const summaryClipboard = {
+    status: "summary-copy-status",
+    fallback: "summary-copy-fallback",
+    done: "Markdown summary copied.",
+    manual: "Copy the selected Markdown with your keyboard.",
+  };
   let selected = snapshots.pages;
   let command = "";
+  let summaryMarkdown = "";
+  let viewRevision = 0;
 
   function setLink(name, link) {
     const anchor = id(name);
@@ -118,10 +172,35 @@ function initReplay(document, navigator) {
     anchor.hidden = !link;
   }
 
-  function clearCopyFeedback() {
-    text("copy-status", "");
-    id("copy-fallback").hidden = true;
-    id("copy-fallback").value = "";
+  function clearCopyFeedback({ status, fallback }) {
+    text(status, "");
+    id(fallback).hidden = true;
+    id(fallback).value = "";
+  }
+
+  function resetOutput() {
+    viewRevision += 1;
+    clearCopyFeedback(commandClipboard);
+    clearCopyFeedback(summaryClipboard);
+    id("summary-preview").open = false;
+  }
+
+  async function copy(value, feedback) {
+    if (!value) return;
+    const revision = viewRevision;
+    clearCopyFeedback(feedback);
+    try {
+      await navigator.clipboard.writeText(value);
+      if (revision === viewRevision) text(feedback.status, feedback.done);
+    } catch {
+      if (revision !== viewRevision) return;
+      const fallback = id(feedback.fallback);
+      fallback.value = value;
+      fallback.hidden = false;
+      fallback.focus();
+      fallback.select();
+      text(feedback.status, feedback.manual);
+    }
   }
 
   function showRun(snapshot) {
@@ -138,7 +217,9 @@ function initReplay(document, navigator) {
     setLink("run-link", snapshot.runUrl ? { url: snapshot.runUrl } : null);
     id("outcome").hidden = true;
     command = "";
-    clearCopyFeedback();
+    summaryMarkdown = "";
+    text("summary-text", "");
+    resetOutput();
   }
 
   function addField(list, label, value, className) {
@@ -165,8 +246,7 @@ function initReplay(document, navigator) {
     return row;
   }
 
-  function showArtifactReport() {
-    const { status, matches, active, expired } = diagnose(selected.artifacts, selected.expected);
+  function showArtifactReport({ status, matches, active, expired }) {
     const explanations = {
       duplicates: active + " nonexpired artifacts match " + selected.expected + " exactly.",
       missing: "No record named " + selected.expected + " appears in this snapshot.",
@@ -183,8 +263,7 @@ function initReplay(document, navigator) {
     return matches;
   }
 
-  function showShardReport() {
-    const shards = diagnoseShards(selected.artifacts, selected.shards);
+  function showShardReport(shards) {
     const present = shards.filter((shard) => shard.status === "available").length;
     text("outcome-title", present === shards.length ? "All shards present" : "Incomplete shard set");
     text("outcome-summary", present + " of " + shards.length + " expected reports have one active match.");
@@ -208,7 +287,11 @@ function initReplay(document, navigator) {
   }
 
   function runCheck() {
-    const matches = selected.shards ? showShardReport() : showArtifactReport();
+    resetOutput();
+    const summaries = selected.shards
+      ? diagnoseShards(selected.artifacts, selected.shards)
+      : [{ name: selected.expected, ...diagnose(selected.artifacts, selected.expected) }];
+    const matches = selected.shards ? showShardReport(summaries) : showArtifactReport(summaries[0]);
     const showDigest = matches.some((artifact) => artifact.digest);
     id("digest-note").hidden = !showDigest;
     id("evidence-guide").open = Boolean(selected.shards) || showDigest;
@@ -217,7 +300,8 @@ function initReplay(document, navigator) {
     command = selected.runUrl ? "gh artifact-doctor " + selected.runUrl + " --expect " + selected.expected : "";
     text("command-text", command);
     id("command-block").hidden = !command;
-    clearCopyFeedback();
+    summaryMarkdown = markdownSummary(selected, summaries);
+    text("summary-text", summaryMarkdown);
     id("outcome").hidden = false;
     id("outcome-title").focus();
   }
@@ -226,28 +310,13 @@ function initReplay(document, navigator) {
     input.addEventListener("change", () => showRun(snapshots[input.value]));
   });
   id("run-check").addEventListener("click", runCheck);
-  id("copy-command").addEventListener("click", async () => {
-    const capturedCommand = command;
-    if (!capturedCommand) return;
-    clearCopyFeedback();
-    try {
-      await navigator.clipboard.writeText(capturedCommand);
-      if (command === capturedCommand) text("copy-status", "Command copied.");
-    } catch {
-      if (command !== capturedCommand) return;
-      const fallback = id("copy-fallback");
-      fallback.value = capturedCommand;
-      fallback.hidden = false;
-      fallback.focus();
-      fallback.select();
-      text("copy-status", "Copy the selected command with your keyboard.");
-    }
-  });
+  id("copy-command").addEventListener("click", () => copy(command, commandClipboard));
+  id("copy-summary").addEventListener("click", () => copy(summaryMarkdown, summaryClipboard));
   const requested = new URLSearchParams(document.location.search).get("case");
   const initial = Object.hasOwn(snapshots, requested) ? requested : "pages";
   document.querySelector('input[name="snapshot"][value="' + initial + '"]').checked = true;
   showRun(snapshots[initial]);
 }
 
-if (typeof module === "object" && module.exports) module.exports = { snapshots, diagnose, diagnoseShards };
+if (typeof module === "object" && module.exports) module.exports = { snapshots, diagnose, diagnoseShards, markdownSummary };
 if (typeof document !== "undefined") initReplay(document, navigator);

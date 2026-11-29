@@ -28,6 +28,20 @@ jobs:
           cache: false
       - run: go vet ./...
       - run: go test ./...
+      - name: Publish the artifact diagnosis from the offline fixture
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          binary="$RUNNER_TEMP/artifact-doctor"
+          go build -o "$binary" ./cmd/gh-artifact-doctor
+          status=0
+          "$binary" --fixture examples/playwright-shards --shards blob-report:4 --format markdown >> "$GITHUB_STEP_SUMMARY" || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "Expected exit 1 for the missing shard, received $status."
+            exit 1
+          fi
+          grep -Fq '### Artifact Doctor' "$GITHUB_STEP_SUMMARY"
+          grep -Eq '\| blob-report-3 \| missing \|' "$GITHUB_STEP_SUMMARY"
 
   demo:
     runs-on: ubuntu-latest
