@@ -1,0 +1,8 @@
+{
+  "total_count": 3,
+  "artifacts": [
+    { "id": 101, "name": "blob-report-1", "expired": false, "workflow_run": { "id": 9004 } },
+    { "id": 102, "name": "blob-report-2", "expired": false, "workflow_run": { "id": 9004 } },
+    { "id": 104, "name": "blob-report-4", "expired": false, "workflow_run": { "id": 9004 } }
+  ]
+}

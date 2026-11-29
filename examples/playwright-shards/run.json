@@ -1,0 +1,7 @@
+{
+  "id": 9004,
+  "repository": { "full_name": "example/playwright-demo" },
+  "run_attempt": 1,
+  "status": "completed",
+  "conclusion": "failure"
+}
