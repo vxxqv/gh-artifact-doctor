@@ -10,17 +10,28 @@ Use the prefix and shard count from your own upload configuration. Each group ac
 
 ## Use it in GitHub Actions
 
-In a GitHub-hosted workflow, put this step in the report merge job after the shard jobs have finished and before `actions/download-artifact`. Give that job’s token `actions: read` alongside any permissions its existing steps need. The check exits `1` if any report is missing, expired, or duplicated and `2` if it cannot read a complete inventory. While a run is in progress, more artifacts can still appear, so make the merge job depend on every report producer.
+Keep the merge job’s `needs` dependency on every shard producer. Add `actions: read` under the merge job’s `permissions`, keeping `contents: read` for checkout and any other permissions its existing steps need.
+
+```yaml
+permissions:
+  actions: read
+  contents: read
+```
+
+For a workflow on GitHub.com, add this step to the merge job before `actions/download-artifact`. It uses the job’s GitHub token to inspect the current run and puts the diagnosis on the run’s Summary tab. [GitHub Actions job summaries](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-job-summary)
 
 ```yaml
 - name: Verify Playwright shard reports
+  shell: bash
   env:
     GH_TOKEN: ${{ github.token }}
     RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
   run: |
-    gh extension install vxxqv/gh-artifact-doctor --pin v0.2.0
-    gh artifact-doctor "$RUN_URL" --shards blob-report:4
+    gh extension install vxxqv/gh-artifact-doctor --pin v0.3.0
+    gh artifact-doctor "$RUN_URL" --shards blob-report:4 --format markdown >> "$GITHUB_STEP_SUMMARY"
 ```
+
+The step still fails with exit `1` if a shard report is missing, expired, or duplicated. The Markdown diagnosis appears on the Summary tab even when this check fails. Exit `2` means Artifact Doctor could not complete the diagnosis, so look for the error in the step log. With the download step’s default success condition, either failure stops the merge from downloading reports.
 
 Artifact Doctor checks the metadata GitHub lists for the workflow run. Confirm which jobs produced the reports if you need evidence for a particular retry attempt.
 
