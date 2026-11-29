@@ -4,7 +4,7 @@
 
 Find out what happened to an expected build artifact before you rerun the workflow. Give Artifact Doctor a GitHub Actions run URL and the exact name your downstream job expects. It shows whether the artifact is available, missing, expired, or duplicated, along with the artifact IDs you can use to investigate.
 
-[Try the browser demo](https://vxxqv.github.io/gh-artifact-doctor/) · [Read the Rational Route case study](docs/case-study.md)
+[Try the browser demo](https://vxxqv.github.io/gh-artifact-doctor/) · [Replay a real failure without signing in](docs/case-study.md#replay-the-capture)
 
 ## Install and diagnose
 
@@ -14,6 +14,8 @@ Install [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`. 
 gh extension install vxxqv/gh-artifact-doctor
 gh artifact-doctor https://github.com/vxxqv/rational-route/actions/runs/46263619891 --expect github-pages
 ```
+
+The command reads the public run’s current inventory. GitHub can expire or remove artifacts, so use the saved capture to reproduce what the tool observed at the time. [Saved Rational Route diagnosis](docs/case-study.md#replay-the-capture)
 
 Use the run URL without an attempt suffix. Repeat `--expect` to check several artifact names in one run. Use `--format json` in scripts or `--format markdown` for [GitHub Actions job summaries](docs/playwright-shards.md#use-it-in-github-actions).
 
