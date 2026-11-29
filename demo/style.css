@@ -101,6 +101,8 @@ details p, .recovery p { color: var(--muted); font-size: .84rem; line-height: 1.
 .command-block { background: var(--surface); border: 1px solid var(--edge); border-radius: 6px; }
 .command-header { justify-content: space-between; padding: 9px 11px; border-bottom: 1px solid var(--edge); }
 .command-header h4 { margin: 0; }
+.summary-preview { margin: 0; padding: 10px 11px; }
+.summary-preview pre { margin-top: 8px; background: var(--recessed); border: 1px solid var(--edge); border-radius: 4px; }
 .copy-button { background: var(--raised); border-color: #565952; color: var(--text); min-height: 34px; padding: 5px 9px; font-size: .8rem; }
 .copy-button:hover { background: #33352f; }
 pre { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

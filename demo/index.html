@@ -102,6 +102,19 @@
             </details>
           </div>
 
+          <div class="command-block" id="summary-block">
+            <div class="command-header">
+              <h4>GitHub Actions job summary</h4>
+              <button type="button" class="copy-button" id="copy-summary">Copy Markdown summary</button>
+            </div>
+            <details class="summary-preview" id="summary-preview">
+              <summary>View Markdown from this replay</summary>
+              <pre><code id="summary-text"></code></pre>
+            </details>
+            <textarea readonly rows="4" id="summary-copy-fallback" aria-label="Markdown summary to copy" hidden></textarea>
+            <p class="copy-status" id="summary-copy-status" role="status"></p>
+          </div>
+
           <div class="recovery">
             <h4>Next step</h4>
             <p id="recovery"></p>
