@@ -90,6 +90,8 @@ h4 { margin: 0 0 9px; font-size: .88rem; letter-spacing: -.01em; }
 .artifact-info { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 15px; }
 .artifact-info .digest { grid-column: 1 / -1; padding-top: 8px; border-top: 1px solid var(--edge); }
 .artifact-info .digest dd { font-size: .76rem; }
+.shard-info { grid-template-columns: minmax(0, .55fr) minmax(0, 1.5fr) minmax(0, .85fr) minmax(0, .85fr); }
+.shard-gap { border-left: 3px solid var(--soft); }
 .empty-evidence { padding: 12px; border: 1px dashed #575a52; border-radius: 6px; color: var(--muted); font-size: .85rem; margin: 0; }
 details { margin-top: 10px; }
 summary { color: var(--soft); font-size: .8rem; text-decoration: underline; text-underline-offset: .25em; }

@@ -30,16 +30,16 @@ const snapshots = {
   shard: {
     title: "Playwright report merge",
     source: "Synthetic example",
-    runId: "Fixture / playwright-shards",
+    runId: "9004",
     attempt: 1,
-    expected: "blob-report-3",
-    context: "The merge job expects a blob report from each of four test shards. This example checks the exact artifact name for shard 3.",
+    shards: { prefix: "blob-report", count: 4 },
+    context: "The merge job needs one blob report from each of four test shards. The check looks for all four exact names in this run's saved artifact listing.",
     artifacts: [
       { id: "101", name: "blob-report-1", expired: false },
       { id: "102", name: "blob-report-2", expired: false },
       { id: "104", name: "blob-report-4", expired: false },
     ],
-    recovery: "Open the shard 3 job and confirm that its upload step ran and used the expected name. Verify the complete shard set before merging reports.",
+    recovery: "Check whether shard 3 uploaded under the expected name. Rerun that job if GitHub offers the option, or start a fresh run after fixing the upload. Confirm all four reports before merging.",
     recoveryLink: {
       title: "Playwright’s report merge example",
       url: "https://playwright.dev/docs/test-sharding#github-actions-example",
@@ -86,6 +86,14 @@ function diagnose(artifacts, expected) {
   return { status, matches, active, expired };
 }
 
+function diagnoseShards(artifacts, { prefix, count }) {
+  return Array.from({ length: count }, (_, offset) => {
+    const index = offset + 1;
+    const name = prefix + "-" + index;
+    return { index, name, ...diagnose(artifacts, name) };
+  });
+}
+
 function initReplay(document, navigator) {
   const id = (name) => document.getElementById(name);
   const text = (name, value) => { id(name).textContent = value; };
@@ -95,6 +103,7 @@ function initReplay(document, navigator) {
     expired: "Expired artifact",
     available: "Artifact available",
   };
+  const shardLabels = { duplicates: "Duplicate", missing: "Missing", expired: "Expired", available: "Present" };
   let selected = snapshots.pages;
   let command = "";
 
@@ -121,7 +130,10 @@ function initReplay(document, navigator) {
     text("run-heading", snapshot.title);
     text("run-id", snapshot.runId);
     text("run-attempt", snapshot.attempt);
-    text("expected-name", snapshot.expected);
+    text("expected-label", snapshot.shards ? "Expected artifacts" : "Expected artifact");
+    text("expected-name", snapshot.shards
+      ? snapshot.shards.prefix + "-1 through " + snapshot.shards.prefix + "-" + snapshot.shards.count
+      : snapshot.expected);
     text("run-context", snapshot.context);
     setLink("run-link", snapshot.runUrl ? { url: snapshot.runUrl } : null);
     id("outcome").hidden = true;
@@ -153,7 +165,7 @@ function initReplay(document, navigator) {
     return row;
   }
 
-  function runCheck() {
+  function showArtifactReport() {
     const { status, matches, active, expired } = diagnose(selected.artifacts, selected.expected);
     const explanations = {
       duplicates: active + " nonexpired artifacts match " + selected.expected + " exactly.",
@@ -165,14 +177,41 @@ function initReplay(document, navigator) {
     text("outcome-summary", explanations[status]);
     text("active-count", active);
     text("expired-count", expired);
+    text("evidence-heading", "Matching evidence");
     id("evidence-list").replaceChildren(...matches.map(evidenceRow));
     id("empty-evidence").hidden = matches.length > 0;
-    const others = status === "missing" ? selected.artifacts.map((item) => item.name + " (ID " + item.id + ")") : [];
-    text("other-evidence", others.length ? "Other records in this snapshot include " + others.join(", ") + "." : "");
-    id("other-evidence").hidden = others.length === 0;
+    return matches;
+  }
+
+  function showShardReport() {
+    const shards = diagnoseShards(selected.artifacts, selected.shards);
+    const present = shards.filter((shard) => shard.status === "available").length;
+    text("outcome-title", present === shards.length ? "All shards present" : "Incomplete shard set");
+    text("outcome-summary", present + " of " + shards.length + " expected reports have one active match.");
+    text("active-count", shards.reduce((sum, shard) => sum + shard.active, 0));
+    text("expired-count", shards.reduce((sum, shard) => sum + shard.expired, 0));
+    text("evidence-heading", "Shard evidence");
+    id("empty-evidence").hidden = true;
+    id("evidence-list").replaceChildren(...shards.map((shard) => {
+      const row = document.createElement("li");
+      const fields = document.createElement("dl");
+      row.className = shard.status === "available" ? "evidence-row" : "evidence-row shard-gap";
+      fields.className = "artifact-info shard-info";
+      addField(fields, "Shard", shard.index);
+      addField(fields, "Expected artifact", shard.name);
+      addField(fields, "Status", shardLabels[shard.status]);
+      addField(fields, "Evidence IDs", shard.matches.map((artifact) => artifact.id).join(", ") || "—");
+      row.append(fields);
+      return row;
+    }));
+    return shards.flatMap((shard) => shard.matches);
+  }
+
+  function runCheck() {
+    const matches = selected.shards ? showShardReport() : showArtifactReport();
     const showDigest = matches.some((artifact) => artifact.digest);
     id("digest-note").hidden = !showDigest;
-    id("evidence-guide").open = showDigest;
+    id("evidence-guide").open = Boolean(selected.shards) || showDigest;
     text("recovery", selected.recovery);
     setLink("recovery-link", selected.recoveryLink);
     command = selected.runUrl ? "gh artifact-doctor " + selected.runUrl + " --expect " + selected.expected : "";
@@ -204,9 +243,11 @@ function initReplay(document, navigator) {
       text("copy-status", "Copy the selected command with your keyboard.");
     }
   });
-  const initial = document.querySelector('input[name="snapshot"]:checked');
-  showRun(snapshots[initial.value]);
+  const requested = new URLSearchParams(document.location.search).get("case");
+  const initial = Object.hasOwn(snapshots, requested) ? requested : "pages";
+  document.querySelector('input[name="snapshot"][value="' + initial + '"]').checked = true;
+  showRun(snapshots[initial]);
 }
 
-if (typeof module === "object" && module.exports) module.exports = { snapshots, diagnose };
+if (typeof module === "object" && module.exports) module.exports = { snapshots, diagnose, diagnoseShards };
 if (typeof document !== "undefined") initReplay(document, navigator);
