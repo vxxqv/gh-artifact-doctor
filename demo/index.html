@@ -73,6 +73,7 @@
           <p class="context" id="run-context">The deploy job was retried after its upload step had already run. This snapshot shows the workflow’s artifact listing after the retry.</p>
           <div class="run-actions">
             <button type="button" class="run-button" id="run-check">Run check <span aria-hidden="true">→</span></button>
+            <button type="button" class="run-button compare-button" id="compare-runs" hidden>Compare runs</button>
             <span class="local-note">Runs locally from saved metadata</span>
           </div>
           <noscript><p>Enable JavaScript to run the replay, or <a href="https://github.com/vxxqv/gh-artifact-doctor#install-and-diagnose">use the CLI</a>.</p></noscript>
@@ -90,6 +91,27 @@
               <div><dt>Expired</dt><dd id="expired-count">0</dd></div>
             </dl>
           </div>
+
+          <section class="run-comparison" id="run-comparison" aria-labelledby="comparison-heading" hidden>
+            <p class="section-label">Change from baseline</p>
+            <h4 id="comparison-heading" tabindex="-1"></h4>
+            <div class="comparison-grid">
+              <div>
+                <p class="comparison-label">Earlier run</p>
+                <a class="run-link" id="baseline-run-link"></a>
+                <p class="comparison-meta" id="baseline-run-meta"></p>
+              </div>
+              <div>
+                <p class="comparison-label">Run under review</p>
+                <a class="run-link" id="candidate-run-link"></a>
+                <p class="comparison-meta" id="candidate-run-meta"></p>
+              </div>
+            </div>
+            <details id="baseline-evidence">
+              <summary>Baseline artifact <span id="baseline-artifact-ids"></span></summary>
+              <ul class="evidence-list" id="baseline-evidence-list"></ul>
+            </details>
+          </section>
 
           <div class="evidence-section">
             <h4 id="evidence-heading">Matching evidence</h4>
@@ -122,7 +144,7 @@
           </div>
 
           <div class="command-block" id="command-block">
-            <div class="command-header"><h4>Check this run with the CLI</h4><button type="button" class="copy-button" id="copy-command">Copy command</button></div>
+            <div class="command-header"><h4 id="command-heading">Check this run with the CLI</h4><button type="button" class="copy-button" id="copy-command">Copy command</button></div>
             <pre><code id="command-text"></code></pre>
             <textarea readonly rows="2" id="copy-fallback" aria-label="Command to copy" hidden></textarea>
             <p class="copy-status" id="copy-status" role="status"></p>

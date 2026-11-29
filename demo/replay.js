@@ -9,6 +9,17 @@ const snapshots = {
     attempt: 2,
     expected: "github-pages",
     context: "The deploy job was retried after its upload step had already run. This snapshot shows the workflow’s artifact listing after the retry.",
+    baseline: {
+      runId: "46259287712",
+      runUrl: "https://github.com/vxxqv/rational-route/actions/runs/46259287712",
+      attempt: 1,
+      conclusion: "success",
+      artifacts: [{
+        id: "15308774751", name: "github-pages", expired: false,
+        created: "2026-11-29T11:51:53Z",
+        digest: "sha256:157b7e0d2485047acc51024c7e1ce956907b0bc8c957dcf2346726f25f77dbf4",
+      }],
+    },
     artifacts: [
       {
         id: "15311197664", name: "github-pages", expired: false,
@@ -94,6 +105,22 @@ function diagnoseShards(artifacts, { prefix, count }) {
   });
 }
 
+function baselineEvidence(snapshot) {
+  const run = snapshot.baseline;
+  if (!run) return null;
+  return { run, ...diagnose(run.artifacts, snapshot.expected) };
+}
+
+function matchIds(result) {
+  return result.matches.map((artifact) => artifact.id).join(", ") || "—";
+}
+
+function diagnosisCommand(snapshot, baseline) {
+  if (!snapshot.runUrl) return "";
+  const command = "gh artifact-doctor " + snapshot.runUrl + " --expect " + snapshot.expected;
+  return baseline ? command + " --baseline-run " + baseline.run.runUrl : command;
+}
+
 function markdownText(value) {
   return String(value)
     .replace(/[\r\n]+/g, " ")
@@ -101,19 +128,34 @@ function markdownText(value) {
     .replace(/[\\\x60*_~|[\]]/g, "\\$&");
 }
 
-function markdownSummary(snapshot, summaries) {
+function markdownRunLink({ runId, runUrl }) {
+  const label = markdownText(runId);
+  const safeRunLink = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(runUrl);
+  return safeRunLink ? "[" + label + "](" + runUrl + ")" : label;
+}
+
+function statusTransition(baseline, candidate) {
+  return baseline.status + " → " + candidate.status;
+}
+
+function markdownSummary(snapshot, summaries, baseline) {
   const available = summaries.filter((row) => row.status === "available").length;
   let outcome = summaries[0].status;
   if (snapshot.shards) {
     const label = available === summaries.length ? "All shards present" : "Incomplete shard set";
     outcome = label + " (" + available + " of " + summaries.length + " available)";
   }
-  const runId = markdownText(snapshot.runId);
-  const safeRunLink = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(snapshot.runUrl);
-  const run = safeRunLink ? "[" + runId + "](" + snapshot.runUrl + ")" : runId;
+  const comparison = baseline ? [
+    "**Baseline run:** " + markdownRunLink(baseline.run) + " · captured attempt " + markdownText(baseline.run.attempt),
+    "",
+    "**Status change:** " + markdownText(statusTransition(baseline, summaries[0])),
+    "",
+    "**Baseline evidence:** " + markdownText(baseline.active) + " active, " + markdownText(baseline.expired) +
+      " expired · artifact IDs " + markdownText(matchIds(baseline)),
+    "",
+  ] : [];
   const rows = summaries.map((row) => {
-    const ids = row.matches.map((artifact) => artifact.id).join(", ") || "—";
-    const columns = [row.name, row.status, row.active, row.expired, ids];
+    const columns = [row.name, row.status, row.active, row.expired, matchIds(row)];
     return "| " + columns.map(markdownText).join(" | ") + " |";
   });
   return [
@@ -121,8 +163,9 @@ function markdownSummary(snapshot, summaries) {
     "",
     "**Source:** " + markdownText(snapshot.source) + " · " + markdownText(snapshot.title),
     "",
-    "**Workflow run:** " + run + " · captured attempt " + markdownText(snapshot.attempt),
+    "**Workflow run:** " + markdownRunLink(snapshot) + " · captured attempt " + markdownText(snapshot.attempt),
     "",
+    ...comparison,
     "**Outcome:** " + markdownText(outcome),
     "",
     "| Expected artifact | Status | Active | Expired | Artifact IDs |",
@@ -183,6 +226,7 @@ function initReplay(document, navigator) {
     clearCopyFeedback(commandClipboard);
     clearCopyFeedback(summaryClipboard);
     id("summary-preview").open = false;
+    id("baseline-evidence").open = false;
   }
 
   async function copy(value, feedback) {
@@ -215,6 +259,8 @@ function initReplay(document, navigator) {
       : snapshot.expected);
     text("run-context", snapshot.context);
     setLink("run-link", snapshot.runUrl ? { url: snapshot.runUrl } : null);
+    id("compare-runs").hidden = !snapshot.baseline;
+    id("run-comparison").hidden = true;
     id("outcome").hidden = true;
     command = "";
     summaryMarkdown = "";
@@ -240,7 +286,7 @@ function initReplay(document, navigator) {
     fields.className = "artifact-info";
     addField(fields, "Artifact ID", artifact.id);
     addField(fields, "Retention status", artifact.expired ? "Expired" : "Active");
-    if (artifact.created) addField(fields, "Created (UTC)", artifact.created);
+    if (artifact.created) addField(fields, "Created (UTC)", artifact.created, "created");
     if (artifact.digest) addField(fields, "Archive digest", artifact.digest, "digest");
     row.append(fields);
     return row;
@@ -263,6 +309,20 @@ function initReplay(document, navigator) {
     return matches;
   }
 
+  function showComparison(baseline, candidate) {
+    id("run-comparison").hidden = !baseline;
+    if (!baseline) return;
+    const transition = statusTransition(baseline, candidate);
+    text("comparison-heading", transition[0].toUpperCase() + transition.slice(1));
+    setLink("baseline-run-link", { url: baseline.run.runUrl, title: "Open run " + baseline.run.runId });
+    setLink("candidate-run-link", { url: selected.runUrl, title: "Open run " + selected.runId });
+    text("baseline-run-meta", "Captured attempt " + baseline.run.attempt + " · " + baseline.run.conclusion +
+      " · " + baseline.active + " active");
+    text("candidate-run-meta", "Captured attempt " + selected.attempt + " · " + candidate.active + " active");
+    text("baseline-artifact-ids", matchIds(baseline));
+    id("baseline-evidence-list").replaceChildren(...baseline.matches.map(evidenceRow));
+  }
+
   function showShardReport(shards) {
     const present = shards.filter((shard) => shard.status === "available").length;
     text("outcome-title", present === shards.length ? "All shards present" : "Incomplete shard set");
@@ -279,37 +339,42 @@ function initReplay(document, navigator) {
       addField(fields, "Shard", shard.index);
       addField(fields, "Expected artifact", shard.name);
       addField(fields, "Status", shardLabels[shard.status]);
-      addField(fields, "Evidence IDs", shard.matches.map((artifact) => artifact.id).join(", ") || "—");
+      addField(fields, "Evidence IDs", matchIds(shard));
       row.append(fields);
       return row;
     }));
     return shards.flatMap((shard) => shard.matches);
   }
 
-  function runCheck() {
+  function runCheck(compareBaseline) {
     resetOutput();
     const summaries = selected.shards
       ? diagnoseShards(selected.artifacts, selected.shards)
       : [{ name: selected.expected, ...diagnose(selected.artifacts, selected.expected) }];
     const matches = selected.shards ? showShardReport(summaries) : showArtifactReport(summaries[0]);
+    const baseline = compareBaseline ? baselineEvidence(selected) : null;
+    text("result-label", baseline ? "Candidate diagnosis" : "Diagnosis");
+    showComparison(baseline, summaries[0]);
     const showDigest = matches.some((artifact) => artifact.digest);
     id("digest-note").hidden = !showDigest;
     id("evidence-guide").open = Boolean(selected.shards) || showDigest;
     text("recovery", selected.recovery);
     setLink("recovery-link", selected.recoveryLink);
-    command = selected.runUrl ? "gh artifact-doctor " + selected.runUrl + " --expect " + selected.expected : "";
+    command = diagnosisCommand(selected, baseline);
+    text("command-heading", baseline ? "Compare these runs with the CLI" : "Check this run with the CLI");
     text("command-text", command);
     id("command-block").hidden = !command;
-    summaryMarkdown = markdownSummary(selected, summaries);
+    summaryMarkdown = markdownSummary(selected, summaries, baseline);
     text("summary-text", summaryMarkdown);
     id("outcome").hidden = false;
-    id("outcome-title").focus();
+    id(baseline ? "comparison-heading" : "outcome-title").focus();
   }
 
   document.querySelectorAll('input[name="snapshot"]').forEach((input) => {
     input.addEventListener("change", () => showRun(snapshots[input.value]));
   });
-  id("run-check").addEventListener("click", runCheck);
+  id("run-check").addEventListener("click", () => runCheck(false));
+  id("compare-runs").addEventListener("click", () => runCheck(true));
   id("copy-command").addEventListener("click", () => copy(command, commandClipboard));
   id("copy-summary").addEventListener("click", () => copy(summaryMarkdown, summaryClipboard));
   const requested = new URLSearchParams(document.location.search).get("case");
@@ -318,5 +383,7 @@ function initReplay(document, navigator) {
   showRun(snapshots[initial]);
 }
 
-if (typeof module === "object" && module.exports) module.exports = { snapshots, diagnose, diagnoseShards, markdownSummary };
+if (typeof module === "object" && module.exports) {
+  module.exports = { snapshots, diagnose, diagnoseShards, baselineEvidence, diagnosisCommand, markdownSummary };
+}
 if (typeof document !== "undefined") initReplay(document, navigator);

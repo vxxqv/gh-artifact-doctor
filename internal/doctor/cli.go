@@ -17,6 +17,7 @@ const helpText = `Usage:
 Options:
   --expect <name>         Check an exact artifact name (repeatable).
   --shards <prefix:count>  Check <prefix>-1 through <prefix>-<count> (repeatable, max 100).
+  --baseline-run <URL>    Compare the specified run with an earlier or reference run.
   --format <format>      Report format: text (default), json, or markdown.
   --fixture <directory>   Read run.json and artifacts.json without contacting GitHub.
   -h, --help              Show this help.
@@ -29,12 +30,13 @@ Exit status:
 `
 
 type options struct {
-	runURL  string
-	fixture string
-	format  string
-	names   []string
-	help    bool
-	version bool
+	runURL      string
+	baselineURL string
+	fixture     string
+	format      string
+	names       []string
+	help        bool
+	version     bool
 }
 
 func parseArgs(args []string) (options, error) {
@@ -69,7 +71,7 @@ func parseArgs(args []string) (options, error) {
 
 		flag, value, hasValue := strings.Cut(arg, "=")
 		switch flag {
-		case "--expect", "--shards", "--format", "--fixture":
+		case "--expect", "--shards", "--format", "--fixture", "--baseline-run":
 		default:
 			return input, fmt.Errorf("unknown option %q", flag)
 		}
@@ -103,6 +105,11 @@ func parseArgs(args []string) (options, error) {
 				return input, errors.New("specify one fixture directory")
 			}
 			input.fixture = value
+		case "--baseline-run":
+			if input.baselineURL != "" {
+				return input, errors.New("specify --baseline-run once")
+			}
+			input.baselineURL = value
 		case "--format":
 			if formatSet || (value != "text" && value != "json" && value != "markdown") {
 				return input, errors.New("specify --format once as text, json, or markdown")
@@ -113,6 +120,9 @@ func parseArgs(args []string) (options, error) {
 	}
 	if input.help || input.version {
 		return input, nil
+	}
+	if input.baselineURL != "" && input.fixture != "" {
+		return input, errors.New("--baseline-run requires a live candidate run URL and cannot be used with --fixture")
 	}
 	if (input.runURL == "") == (input.fixture == "") {
 		return input, errors.New("specify either one Actions run URL or --fixture")
@@ -165,16 +175,21 @@ func renderText(w io.Writer, result report) error {
 	return err
 }
 
-func render(w io.Writer, input options, result report) error {
-	switch input.format {
-	case "json":
+func render(w io.Writer, input options, candidate report, baseline *report) error {
+	switch {
+	case input.format == "json":
 		encoder := json.NewEncoder(w)
 		encoder.SetIndent("", "  ")
-		return encoder.Encode(result)
-	case "markdown":
-		return renderMarkdown(w, result, input.fixture != "")
+		if baseline != nil {
+			return encoder.Encode(comparisonReport{report: candidate, Baseline: *baseline})
+		}
+		return encoder.Encode(candidate)
+	case baseline != nil:
+		return renderComparison(w, *baseline, candidate, input.format == "markdown")
+	case input.format == "markdown":
+		return renderMarkdown(w, candidate, input.fixture != "")
 	default:
-		return renderText(w, result)
+		return renderText(w, candidate)
 	}
 }
 
@@ -197,16 +212,16 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, gh GHRunn
 		return 0
 	}
 
-	result, err := inspect(ctx, input, gh)
+	candidate, baseline, err := inspect(ctx, input, gh)
 	if err != nil {
 		fmt.Fprintf(stderr, "artifact-doctor: %s\n", err)
 		return 2
 	}
-	if err := render(stdout, input, result); err != nil {
+	if err := render(stdout, input, candidate, baseline); err != nil {
 		fmt.Fprintf(stderr, "artifact-doctor: write report: %s\n", err)
 		return 2
 	}
-	for _, check := range result.Checks {
+	for _, check := range candidate.Checks {
 		if check.Status != "available" {
 			return 1
 		}

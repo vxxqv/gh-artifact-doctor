@@ -26,40 +26,46 @@ func escapeMarkdown(value string) string {
 	return escaped.String()
 }
 
-func renderMarkdown(w io.Writer, result report, savedSnapshot bool) error {
-	var markdown strings.Builder
-	run := result.Run
-	markdown.WriteString("### Artifact Doctor\n\n")
-
+func writeMarkdownRun(markdown *strings.Builder, run runSummary, savedSnapshot bool) {
 	label := fmt.Sprintf("%s · run %d", escapeMarkdown(run.Repository), run.ID)
 	if savedSnapshot {
-		fmt.Fprintf(&markdown, "Saved snapshot · %s", label)
+		fmt.Fprintf(markdown, "Saved snapshot · %s", label)
 	} else {
 		// The repository and run ID went through decodeRun validation.
-		fmt.Fprintf(&markdown, "[%s](https://github.com/%s/actions/runs/%d)", label, run.Repository, run.ID)
+		fmt.Fprintf(markdown, "[%s](https://github.com/%s/actions/runs/%d)", label, run.Repository, run.ID)
 	}
-	fmt.Fprintf(&markdown, " · Status: %s", escapeMarkdown(run.Status))
+	fmt.Fprintf(markdown, " · Status: %s", escapeMarkdown(run.Status))
 	if run.Conclusion != nil {
-		fmt.Fprintf(&markdown, " (%s)", escapeMarkdown(*run.Conclusion))
+		fmt.Fprintf(markdown, " (%s)", escapeMarkdown(*run.Conclusion))
 	}
-	fmt.Fprintf(&markdown, " · Reported attempt: %d\n\n", run.ReportedAttempt)
-	if !run.Final {
+	fmt.Fprintf(markdown, " · Reported attempt: %d", run.ReportedAttempt)
+}
+
+func evidenceIDs(check check) string {
+	if len(check.Artifacts) == 0 {
+		return "—"
+	}
+	ids := make([]string, len(check.Artifacts))
+	for i, item := range check.Artifacts {
+		ids[i] = strconv.FormatInt(item.ID, 10)
+	}
+	return strings.Join(ids, ", ")
+}
+
+func renderMarkdown(w io.Writer, result report, savedSnapshot bool) error {
+	var markdown strings.Builder
+	markdown.WriteString("### Artifact Doctor\n\n")
+	writeMarkdownRun(&markdown, result.Run, savedSnapshot)
+	markdown.WriteString("\n\n")
+	if !result.Run.Final {
 		markdown.WriteString("> Findings are provisional until the run completes.\n\n")
 	}
 
 	markdown.WriteString("| Expected artifact | Status | Active | Expired | Evidence IDs |\n")
 	markdown.WriteString("| --- | --- | ---: | ---: | --- |\n")
 	for _, check := range result.Checks {
-		var ids []string
-		for _, item := range check.Artifacts {
-			ids = append(ids, strconv.FormatInt(item.ID, 10))
-		}
-		evidence := "—"
-		if len(ids) > 0 {
-			evidence = strings.Join(ids, ", ")
-		}
 		fmt.Fprintf(&markdown, "| %s | %s | %d | %d | %s |\n",
-			escapeMarkdown(check.Name), check.Status, check.ActiveCount, check.ExpiredCount, evidence)
+			escapeMarkdown(check.Name), check.Status, check.ActiveCount, check.ExpiredCount, evidenceIDs(check))
 	}
 	_, err := io.WriteString(w, markdown.String())
 	return err

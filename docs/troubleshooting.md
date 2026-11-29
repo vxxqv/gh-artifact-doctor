@@ -11,6 +11,8 @@ Start with the artifact name configured in the workflow step that consumes it. N
 
 Artifact Doctor reports run-level evidence. Use workflow logs to establish ordering or connect an upload to a specific job or attempt. A snapshot can describe artifacts that have expired since it was taken. [GitHub Actions artifacts documentation](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts)
 
+Use an earlier run as a reference when you need to see how the artifact inventory differs between runs. [Compare two workflow runs](compare-runs.md)
+
 ## Save a snapshot for offline use
 
 Replace `OWNER`, `REPO` and `RUN_ID`, then save the run metadata and every artifact page. The example below uses a POSIX shell.
