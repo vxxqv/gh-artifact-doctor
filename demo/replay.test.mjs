@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import replay from "./replay.js";
 
-const { snapshots, diagnose, diagnoseShards, markdownSummary } = replay;
+const { snapshots, diagnose, diagnoseShards, baselineEvidence, diagnosisCommand, markdownSummary } = replay;
 
 for (const [key, status, active, expired] of [
   ["pages", "duplicates", 2, 0],
@@ -41,6 +41,36 @@ test("partial names do not match exact artifact names", () => {
   assert.equal(diagnose(snapshots.pages.artifacts, "github").status, "missing");
 });
 
+test("the public baseline has one exact match before the candidate has duplicates", () => {
+  const baseline = baselineEvidence(snapshots.pages);
+  assert.deepEqual([baseline.status, baseline.active, baseline.expired], ["available", 1, 0]);
+  assert.equal(baseline.run.runId, "46259287712");
+  assert.equal(baseline.run.attempt, 1);
+  assert.equal(baseline.run.conclusion, "success");
+  assert.deepEqual(baseline.matches, [{
+    id: "15308774751",
+    name: "github-pages",
+    expired: false,
+    created: "2026-11-29T11:51:53Z",
+    digest: "sha256:157b7e0d2485047acc51024c7e1ce956907b0bc8c957dcf2346726f25f77dbf4",
+  }]);
+  assert.equal(diagnose(snapshots.pages.artifacts, snapshots.pages.expected).status, "duplicates");
+  for (const key of ["shard", "report", "handoff"]) {
+    assert.equal(baselineEvidence(snapshots[key]), null);
+  }
+});
+
+test("the copied command includes the baseline only for a two-run replay", () => {
+  const snapshot = snapshots.pages;
+  const original = "gh artifact-doctor https://github.com/vxxqv/rational-route/actions/runs/46263619891 --expect github-pages";
+  assert.equal(diagnosisCommand(snapshot), original);
+  assert.equal(
+    diagnosisCommand(snapshot, baselineEvidence(snapshot)),
+    original + " --baseline-run https://github.com/vxxqv/rational-route/actions/runs/46259287712",
+  );
+  assert.equal(diagnosisCommand(snapshots.shard), "");
+});
+
 test("public job summary links the run and includes both duplicate IDs", () => {
   const snapshot = snapshots.pages;
   const match = { name: snapshot.expected, ...diagnose(snapshot.artifacts, snapshot.expected) };
@@ -51,6 +81,19 @@ test("public job summary links the run and includes both duplicate IDs", () => {
   assert.ok(markdown.includes("**Outcome:** duplicates"));
   assert.ok(markdown.includes("| github-pages | duplicates | 2 | 0 | 15311197664, 15310363990 |"));
   assert.ok(markdown.includes("Identifying which attempt produced each artifact requires separate evidence."));
+  assert.ok(!markdown.includes("Baseline run"));
+});
+
+test("the comparison summary includes both linked runs, the transition and all artifact IDs", () => {
+  const snapshot = snapshots.pages;
+  const match = { name: snapshot.expected, ...diagnose(snapshot.artifacts, snapshot.expected) };
+  const baseline = baselineEvidence(snapshot);
+  const markdown = markdownSummary(snapshot, [match], baseline);
+  assert.ok(markdown.includes("**Baseline run:** [46259287712](" + baseline.run.runUrl + ") · captured attempt 1"));
+  assert.ok(markdown.includes("**Workflow run:** [46263619891](" + snapshot.runUrl + ") · captured attempt 2"));
+  assert.ok(markdown.includes("**Status change:** available → duplicates"));
+  assert.ok(markdown.includes("**Baseline evidence:** 1 active, 0 expired · artifact IDs 15308774751"));
+  assert.ok(markdown.includes("| github-pages | duplicates | 2 | 0 | 15311197664, 15310363990 |"));
 });
 
 test("synthetic job summary lists all four shards, including missing evidence", () => {
