@@ -32,14 +32,41 @@ func RunGH(ctx context.Context, args ...string) ([]byte, error) {
 	return nil, fmt.Errorf("run gh: %w", err)
 }
 
-func inspect(ctx context.Context, input options, gh GHRunner) (report, error) {
+func inspect(ctx context.Context, input options, gh GHRunner) (report, *report, error) {
 	if input.fixture != "" {
-		return inspectFixture(input)
+		candidate, err := inspectFixture(input)
+		return candidate, nil, err
 	}
 	request, err := parseTarget(input.runURL)
 	if err != nil {
-		return report{}, err
+		if input.baselineURL != "" {
+			return report{}, nil, fmt.Errorf("candidate run URL: %w", err)
+		}
+		return report{}, nil, err
 	}
+	if input.baselineURL == "" {
+		candidate, err := inspectRun(ctx, request, input.names, gh)
+		return candidate, nil, err
+	}
+	baselineRequest, err := parseTarget(input.baselineURL)
+	if err != nil {
+		return report{}, nil, fmt.Errorf("baseline run URL: %w", err)
+	}
+	if request.id == baselineRequest.id && strings.EqualFold(request.repository, baselineRequest.repository) {
+		return report{}, nil, errors.New("baseline and candidate must be distinct runs")
+	}
+	candidate, err := inspectRun(ctx, request, input.names, gh)
+	if err != nil {
+		return report{}, nil, fmt.Errorf("inspect candidate run: %w", err)
+	}
+	baseline, err := inspectRun(ctx, baselineRequest, input.names, gh)
+	if err != nil {
+		return report{}, nil, fmt.Errorf("inspect baseline run: %w", err)
+	}
+	return candidate, &baseline, nil
+}
+
+func inspectRun(ctx context.Context, request target, names []string, gh GHRunner) (report, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	runJSON, err := gh(ctx, "api", "--hostname", "github.com", "--method", "GET", request.endpoint())
@@ -55,7 +82,7 @@ func inspect(ctx context.Context, input options, gh GHRunner) (report, error) {
 	if err != nil {
 		return report{}, fmt.Errorf("list workflow run artifacts: %w", err)
 	}
-	return reportArtifacts(run, artifactJSON, input.names)
+	return reportArtifacts(run, artifactJSON, names)
 }
 
 func inspectFixture(input options) (report, error) {
