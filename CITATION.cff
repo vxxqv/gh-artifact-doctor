@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use Artifact Doctor, cite the version you used."
+title: "Artifact Doctor"
+type: software
+version: "0.4.0"
+date-released: 2026-11-29
+doi: "10.5281/zenodo.24665322"
+license: MIT
+authors:
+  - family-names: Patni
+    given-names: Vivaan
+    orcid: "https://orcid.org/0009-0005-1859-5107"
+repository-code: "https://github.com/vxxqv/gh-artifact-doctor"
+url: "https://vxxqv.github.io/gh-artifact-doctor/"

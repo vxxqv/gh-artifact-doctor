@@ -6,6 +6,8 @@ Find out what happened to an expected build artifact before you rerun the workfl
 
 [Try the browser demo](https://vxxqv.github.io/gh-artifact-doctor/) · [Replay a real failure without signing in](docs/case-study.md#replay-the-capture)
 
+[Version 0.4.0 source archive and citation](https://doi.org/10.5281/zenodo.24665322)
+
 ## Install and diagnose
 
 Install [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`. Then install the extension and pass it a workflow run URL.
