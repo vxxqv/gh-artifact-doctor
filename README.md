@@ -1,0 +1,44 @@
+# Artifact Doctor for GitHub Actions
+
+[![CLI and demo checks](https://github.com/vxxqv/gh-artifact-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/vxxqv/gh-artifact-doctor/actions/workflows/ci.yml)
+
+Find out what happened to an expected build artifact before you rerun the workflow. Give Artifact Doctor a GitHub Actions run URL and the exact name your downstream job expects. It shows whether the artifact is available, missing, expired, or duplicated, along with the artifact IDs you can use to investigate.
+
+[Try the browser demo](https://vxxqv.github.io/gh-artifact-doctor/) · [Read the Rational Route case study](docs/case-study.md)
+
+## Install and diagnose
+
+Install [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`. Then install the extension and pass it a workflow run URL.
+
+```sh
+gh extension install vxxqv/gh-artifact-doctor
+gh artifact-doctor https://github.com/vxxqv/rational-route/actions/runs/46263619891 --expect github-pages
+```
+
+Use the run URL without an attempt suffix. Repeat `--expect` to check several artifact names in one run. For automation, add `--format json`.
+
+```sh
+gh artifact-doctor https://github.com/OWNER/REPO/actions/runs/RUN_ID \
+  --expect github-pages --expect test-results --format json
+```
+
+The extension calls GitHub’s read-only run and artifact APIs through `gh`. Your authenticated account needs access to the repository. Artifact archives stay on GitHub.
+
+| Status | Meaning |
+| --- | --- |
+| `available` | One unexpired artifact matches the name. |
+| `missing` | The complete listing has no artifacts with that name. |
+| `expired` | Matching artifacts exist in the listing and all are marked expired. |
+| `duplicates` | More than one unexpired artifact matches the name. |
+
+Exit code `0` means all expected artifacts are available. `1` means at least one expected artifact needs attention. `2` means the command could not produce a diagnosis, for example because GitHub denied access or the inventory was incomplete. A diagnosis for a run still in progress is provisional.
+
+## Replay saved metadata offline
+
+From this repository’s root, run the same checks against the saved Rational Route example. This mode needs no GitHub login or network access.
+
+```sh
+gh artifact-doctor --fixture examples/rational-route --expect github-pages --format json
+```
+
+See the [troubleshooting guide](docs/troubleshooting.md) for what to do with each result and how to capture your own example. For a source build, see [Contributing](CONTRIBUTING.md). Artifact Doctor is [MIT licensed](LICENSE).
