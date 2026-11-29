@@ -24,6 +24,18 @@ gh artifact-doctor https://github.com/OWNER/REPO/actions/runs/RUN_ID \
 
 The extension calls GitHub’s read-only run and artifact APIs through `gh`. Your authenticated account needs access to the repository. Artifact archives stay on GitHub.
 
+### Compare with an earlier run
+
+Add `--baseline-run` to check the same expected artifact names in two runs. For example, compare a failed Pages deployment with an earlier successful deployment.
+
+```sh
+gh artifact-doctor https://github.com/vxxqv/rational-route/actions/runs/46263619891 \
+  --baseline-run https://github.com/vxxqv/rational-route/actions/runs/46259287712 \
+  --expect github-pages
+```
+
+[Read the comparison guide](docs/compare-runs.md) · [Try the saved example](https://vxxqv.github.io/gh-artifact-doctor/)
+
 ### Check all Playwright shard reports
 
 When your workflow uploads the report from each shard as `blob-report-1`, `blob-report-2`, and so on, check the whole set at once.
