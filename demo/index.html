@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151615">
+  <meta name="description" content="Replay a real GitHub Actions artifact failure and inspect the evidence behind the diagnosis.">
+  <link rel="canonical" href="https://vxxqv.github.io/gh-artifact-doctor/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Artifact Doctor · GitHub Actions replay">
+  <meta property="og:description" content="Replay the Pages deployment that found two artifacts with the same name.">
+  <meta property="og:url" content="https://vxxqv.github.io/gh-artifact-doctor/">
+  <meta property="og:image" content="https://vxxqv.github.io/gh-artifact-doctor/social.png">
+  <meta property="og:image:alt" content="Artifact Doctor shows two matching artifacts in a saved GitHub Pages run.">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Artifact Doctor · Run replay</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./replay.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#workbench">Skip to run inspector</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Artifact Doctor</a>
+      <nav aria-label="Project">
+        <a href="https://github.com/vxxqv/gh-artifact-doctor#install-and-diagnose">CLI docs</a>
+        <a class="install-link" href="https://github.com/vxxqv/gh-artifact-doctor">Install on GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro" aria-labelledby="intro-heading">
+      <h1 id="intro-heading">What happened to the artifact?</h1>
+      <p>Replay a GitHub Actions run. Check which artifacts match, then inspect the evidence before you retry.</p>
+    </section>
+
+    <div class="workspace">
+      <aside class="sidebar" aria-label="Replay selection">
+        <fieldset>
+          <legend>Run snapshots</legend>
+          <label class="choice">
+            <input type="radio" name="snapshot" value="pages" checked>
+            <span><strong>Pages deployment</strong><small>Public Rational Route run</small></span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="snapshot" value="shard">
+            <span><strong>Playwright merge</strong><small>Synthetic shard snapshot</small></span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="snapshot" value="report">
+            <span><strong>Archived test report</strong><small>Synthetic retention snapshot</small></span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="snapshot" value="handoff">
+            <span><strong>Build handoff</strong><small>Synthetic publish snapshot</small></span>
+          </label>
+        </fieldset>
+      </aside>
+
+      <section class="workbench" id="workbench" aria-labelledby="run-heading" tabindex="-1">
+        <div class="run-header">
+          <span class="source-type" id="source-type">Public snapshot</span>
+          <a class="run-link" id="run-link" href="https://github.com/vxxqv/rational-route/actions/runs/46263619891">Open workflow run <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="run-body">
+          <h2 id="run-heading">Rational Route Pages deployment</h2>
+          <dl class="metadata">
+            <div><dt>Workflow run</dt><dd id="run-id">46263619891</dd></div>
+            <div><dt>Captured attempt</dt><dd id="run-attempt">2</dd></div>
+            <div><dt>Expected artifact</dt><dd id="expected-name">github-pages</dd></div>
+          </dl>
+          <p class="context" id="run-context">The deploy job was retried after its upload step had already run. This snapshot shows the workflow’s artifact listing after the retry.</p>
+          <div class="run-actions">
+            <button type="button" class="run-button" id="run-check">Run check <span aria-hidden="true">→</span></button>
+            <span class="local-note">Runs locally from saved metadata</span>
+          </div>
+          <noscript><p>Enable JavaScript to run the replay, or <a href="https://github.com/vxxqv/gh-artifact-doctor#install-and-diagnose">use the CLI</a>.</p></noscript>
+        </div>
+
+        <section class="outcome" id="outcome" aria-labelledby="outcome-title" hidden>
+          <div class="diagnosis">
+            <div>
+              <p class="section-label" id="result-label">Diagnosis</p>
+              <h3 id="outcome-title" tabindex="-1">Matching artifacts</h3>
+              <p id="outcome-summary"></p>
+            </div>
+            <dl class="result-totals">
+              <div><dt>Active</dt><dd id="active-count">0</dd></div>
+              <div><dt>Expired</dt><dd id="expired-count">0</dd></div>
+            </dl>
+          </div>
+
+          <div class="evidence-section">
+            <h4>Matching evidence</h4>
+            <ul class="evidence-list" id="evidence-list"></ul>
+            <p class="empty-evidence" id="empty-evidence" hidden>The snapshot contains no exact-name matches.</p>
+            <p class="context" id="other-evidence" hidden></p>
+            <details id="evidence-guide">
+              <summary>What this snapshot can tell you</summary>
+              <p>Artifact records belong to the run. The captured attempt number describes the run when the metadata was saved. Determining which attempt uploaded an artifact requires additional producer evidence.</p>
+              <p id="digest-note">GitHub reports SHA-256 for the uploaded archive bytes. Different archive digests alone are insufficient to establish that their extracted contents differ.</p>
+            </details>
+          </div>
+
+          <div class="recovery">
+            <h4>Next step</h4>
+            <p id="recovery"></p>
+            <a id="recovery-link"></a>
+          </div>
+
+          <div class="command-block" id="command-block">
+            <div class="command-header"><h4>Check this run with the CLI</h4><button type="button" class="copy-button" id="copy-command">Copy command</button></div>
+            <pre><code id="command-text"></code></pre>
+            <textarea readonly rows="2" id="copy-fallback" aria-label="Command to copy" hidden></textarea>
+            <p class="copy-status" id="copy-status" role="status"></p>
+          </div>
+        </section>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
