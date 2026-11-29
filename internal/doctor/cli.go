@@ -6,19 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 )
 
 const helpText = `Usage:
-  gh artifact-doctor <GitHub Actions run URL> --expect <name> [options]
-  gh artifact-doctor --fixture <directory> --expect <name> [options]
+  gh artifact-doctor <GitHub Actions run URL> (--expect <name> | --shards <prefix:count>) [options]
+  gh artifact-doctor --fixture <directory> (--expect <name> | --shards <prefix:count>) [options]
 
 Options:
-  --expect <name>        Check an exact artifact name (repeatable).
-  --format <text|json>   Report format (default: text).
-  --fixture <directory>  Read run.json and artifacts.json without contacting GitHub.
-  -h, --help             Show this help.
-  --version              Print the version.
+  --expect <name>         Check an exact artifact name (repeatable).
+  --shards <prefix:count>  Check <prefix>-1 through <prefix>-<count> (repeatable, max 100).
+  --format <text|json>    Report format (default: text).
+  --fixture <directory>   Read run.json and artifacts.json without contacting GitHub.
+  -h, --help              Show this help.
+  --version               Print the version.
 
 Exit status:
   0  All expected artifacts are available
@@ -38,6 +40,13 @@ type options struct {
 func parseArgs(args []string) (options, error) {
 	input := options{format: "text"}
 	seenNames := make(map[string]bool)
+	explicitNames := make(map[string]bool)
+	addName := func(name string) {
+		if !seenNames[name] {
+			input.names = append(input.names, name)
+			seenNames[name] = true
+		}
+	}
 	var formatSet bool
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -60,7 +69,7 @@ func parseArgs(args []string) (options, error) {
 
 		flag, value, hasValue := strings.Cut(arg, "=")
 		switch flag {
-		case "--expect", "--format", "--fixture":
+		case "--expect", "--shards", "--format", "--fixture":
 		default:
 			return input, fmt.Errorf("unknown option %q", flag)
 		}
@@ -76,11 +85,19 @@ func parseArgs(args []string) (options, error) {
 		}
 		switch flag {
 		case "--expect":
-			if seenNames[value] {
+			if explicitNames[value] {
 				return input, fmt.Errorf("artifact name %q was repeated", value)
 			}
-			input.names = append(input.names, value)
-			seenNames[value] = true
+			explicitNames[value] = true
+			addName(value)
+		case "--shards":
+			prefix, count, err := parseShards(value)
+			if err != nil {
+				return input, err
+			}
+			for i := 1; i <= count; i++ {
+				addName(prefix + "-" + strconv.Itoa(i))
+			}
 		case "--fixture":
 			if input.fixture != "" {
 				return input, errors.New("specify one fixture directory")
@@ -101,9 +118,21 @@ func parseArgs(args []string) (options, error) {
 		return input, errors.New("specify either one Actions run URL or --fixture")
 	}
 	if len(input.names) == 0 {
-		return input, errors.New("specify at least one --expect artifact name")
+		return input, errors.New("specify at least one --expect or --shards")
 	}
 	return input, nil
+}
+
+func parseShards(value string) (string, int, error) {
+	prefix, decimal, found := strings.Cut(value, ":")
+	if !found || strings.TrimSpace(prefix) == "" {
+		return "", 0, errors.New("--shards requires a nonempty prefix in PREFIX:COUNT")
+	}
+	count, err := strconv.Atoi(decimal)
+	if err != nil || count < 1 || count > 100 || strings.Trim(decimal, "0123456789") != "" {
+		return "", 0, errors.New("--shards count must be an ASCII decimal integer from 1 to 100")
+	}
+	return prefix, count, nil
 }
 
 func renderText(w io.Writer, result report) error {

@@ -24,6 +24,18 @@ gh artifact-doctor https://github.com/OWNER/REPO/actions/runs/RUN_ID \
 
 The extension calls GitHub’s read-only run and artifact APIs through `gh`. Your authenticated account needs access to the repository. Artifact archives stay on GitHub.
 
+### Check all Playwright shard reports
+
+When your workflow uploads the report from each shard as `blob-report-1`, `blob-report-2`, and so on, check the whole set at once.
+
+```sh
+gh artifact-doctor https://github.com/OWNER/REPO/actions/runs/RUN_ID --shards blob-report:4
+```
+
+Repeat `--shards PREFIX:COUNT` for other numbered groups or add `--expect NAME` for an individual artifact. [Replay a missing shard in the browser](https://vxxqv.github.io/gh-artifact-doctor/?case=shard) · [Add the check before merging reports](docs/playwright-shards.md)
+
+## Read the diagnosis
+
 | Status | Meaning |
 | --- | --- |
 | `available` | One unexpired artifact matches the name. |

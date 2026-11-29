@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import replay from "./replay.js";
 
-const { snapshots, diagnose } = replay;
+const { snapshots, diagnose, diagnoseShards } = replay;
 
 for (const [key, status, active, expired] of [
   ["pages", "duplicates", 2, 0],
-  ["shard", "missing", 0, 0],
   ["report", "expired", 0, 1],
   ["handoff", "available", 1, 0],
 ]) {
@@ -16,6 +15,20 @@ for (const [key, status, active, expired] of [
     assert.deepEqual([result.status, result.active, result.expired], [status, active, expired]);
   });
 }
+
+test("Playwright replay includes every expected shard and exact evidence", () => {
+  const { artifacts, shards } = snapshots.shard;
+  const result = diagnoseShards(artifacts, shards);
+  assert.deepEqual(
+    result.map((item) => [item.index, item.name, item.status, item.matches.map(({ id }) => id)]),
+    [
+      [1, "blob-report-1", "available", ["101"]],
+      [2, "blob-report-2", "available", ["102"]],
+      [3, "blob-report-3", "missing", []],
+      [4, "blob-report-4", "available", ["104"]],
+    ],
+  );
+});
 
 test("the public replay preserves the run and both artifact IDs", () => {
   const { runId, attempt, artifacts, expected } = snapshots.pages;
