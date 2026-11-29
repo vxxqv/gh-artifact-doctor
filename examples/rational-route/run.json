@@ -1,0 +1,11 @@
+{
+  "conclusion": "failure",
+  "head_sha": "6027a8aa3e0411f153450d2bac79fe4e23a11c77",
+  "html_url": "https://github.com/vxxqv/rational-route/actions/runs/46263619891",
+  "id": 46263619891,
+  "repository": {
+    "full_name": "vxxqv/rational-route"
+  },
+  "run_attempt": 2,
+  "status": "completed"
+}
