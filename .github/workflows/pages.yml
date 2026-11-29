@@ -1,0 +1,66 @@
+name: Publish the live replay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'demo/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: artifact-doctor-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      PAGES_ARTIFACT: artifact-doctor-pages-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --test
+        working-directory: demo
+      - name: Stage the public demo files
+        run: |
+          mkdir "$RUNNER_TEMP/replay"
+          cp demo/index.html demo/style.css demo/replay.js demo/social.png "$RUNNER_TEMP/replay/"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: ${{ runner.temp }}/replay
+          name: ${{ env.PAGES_ARTIFACT }}
+      - name: Wait for the uploaded replay to appear in the run inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..10}; do
+            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PAGES_ARTIFACT" --jq '.total_count')" || count=0
+            if [ "$count" = 1 ]; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "The uploaded replay is missing from the workflow run's artifact inventory."
+          exit 1
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        id: deployment
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}

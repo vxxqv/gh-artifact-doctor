@@ -1,0 +1,53 @@
+name: Release the GitHub CLI extension
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify tag and run tests
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          go test ./...
+      - name: Build extension executables and checksums
+        run: |
+          mkdir dist
+          for os in linux darwin windows; do
+            for arch in amd64 arm64; do
+              suffix=""
+              if [ "$os" = windows ]; then
+                suffix=".exe"
+              fi
+              destination="dist/gh-artifact-doctor-$os-$arch$suffix"
+              GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=false \
+                -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o "$destination" ./cmd/gh-artifact-doctor
+            done
+          done
+          test "$(./dist/gh-artifact-doctor-linux-amd64 --version)" = "$GITHUB_REF_NAME"
+          (cd dist && sha256sum gh-artifact-doctor-* > SHA256SUMS)
+      - name: Publish the extension release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "Artifact Doctor $GITHUB_REF_NAME" --notes-from-tag
